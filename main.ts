@@ -1,7 +1,13 @@
-// rubiks-cube-solver-01-run-20261206 entry: two-phase (Kociemba) with node-budgeted
-// iterative deepening across maxLength 20 -> 18 -> 17 -> 16. Deterministic: counts
-// nodes, never the clock. Falls back to the best short solution found when the node
-// budget is spent. Uses the checker's cube.mjs byte-identical copy for parseMoves.
+// rubiks-cube-solver-01-run-20261206 entry: two-phase (Kociemba) with
+// node-budgeted iterative deepening. Deterministic: counts nodes, never the clock.
+//
+// Strategy:
+//   1. solve(maxLength=22, first=true) with NO node cap -> baseline safety net.
+//      The house baseline scores 585,405 with this exact call; never budget it,
+//      or hard instances (e.g. i008) return null and lose the whole instance.
+//   2. solve(maxLength=20, first=false, nodes=4e6) -> try to beat it with a
+//      <=20 move solution; fall back to the baseline if the budget is exhausted.
+//   3. solve(maxLength=18, first=false, nodes=4e6) -> same for <=18.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Cube, moveName } from './cube.mjs';
@@ -10,40 +16,37 @@ import { initTables, solve } from './twophase.mjs';
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const O = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-// Per-instance node budget. Chosen so the slowest instance stays well under 60 s
-// on the server (2-3x laptop). Each solve() call burns nodes independently.
-const NODES_PER_INSTANCE = 300000;
-
-// maxLength ladder: try shorter bounds first for better scores; the solver returns
-// the best solution <= the given maxLength (or null if it spent the full budget
-// with no solution found in that bound).
-const MAXLEN_LADDER = [20, 18, 17, 16];
-
 initTables();
 
 for (const id of readdirSync(I).sort()) {
   const cube = Cube.fromFacelets(readFileSync(join(I, id, 'cube.txt'), 'utf8').trim());
   if (cube === null) {
-    // Invalid cube file: write empty solution so the instance is scored 0, not crashed.
     mkdirSync(join(O, id), { recursive: true });
     writeFileSync(join(O, id, 'solution.txt'), '\n');
     continue;
   }
 
-  let bestMoves = null;
-  for (const maxLen of MAXLEN_LADDER) {
-    const r = solve(cube, { maxLength: maxLen, nodes: NODES_PER_INSTANCE, first: false });
-    if (r.moves !== null && r.moves.length <= maxLen) {
-      bestMoves = r.moves;
-      break; // shortest solution within this bound found; no need to try smaller maxLen
+  // 1. Safety net: the baseline call, uncapped. A null here would mean the
+  //    cube is unsolvable-by-this-port, not that it is empty; keep the baseline.
+  const r1 = solve(cube, { maxLength: 22, first: true });
+  let bestMoves = r1.moves;
+
+  // 2. Try <=20 moves with a bounded exhaustive search.
+  if (bestMoves !== null && bestMoves.length > 20) {
+    const r2 = solve(cube, { maxLength: 20, first: false, nodes: 4000000 });
+    if (r2.moves !== null && r2.moves.length <= 20 && r2.moves.length < bestMoves.length) {
+      bestMoves = r2.moves;
     }
-    // r.moves is null: spent the full node budget in this bound with no solution.
-    // Continue to the next (smaller) maxLen — a shorter solution may still exist.
+  }
+
+  // 3. Try <=18 moves with whatever budget remains (the 20 search may not have run).
+  if (bestMoves !== null && bestMoves.length > 18) {
+    const r3 = solve(cube, { maxLength: 18, first: false, nodes: 4000000 });
+    if (r3.moves !== null && r3.moves.length <= 18 && r3.moves.length < bestMoves.length) {
+      bestMoves = r3.moves;
+    }
   }
 
   mkdirSync(join(O, id), { recursive: true });
-  writeFileSync(
-    join(O, id, 'solution.txt'),
-    (bestMoves ?? []).map(moveName).join(' ') + '\n'
-  );
+  writeFileSync(join(O, id, 'solution.txt'), (bestMoves ?? []).map(moveName).join(' ') + '\n');
 }
