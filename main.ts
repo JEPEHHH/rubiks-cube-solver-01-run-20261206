@@ -33,7 +33,7 @@ for (const id of readdirSync(I).sort()) {
 
   // 2. Try <=20 moves with a bounded exhaustive search.
   if (bestMoves !== null && bestMoves.length > 20) {
-    const r2 = solve(cube, { maxLength: 20, first: false, nodes: 4000000 });
+    const r2 = solve(cube, { maxLength: 20, first: false, nodes: 12000000 });
     if (r2.moves !== null && r2.moves.length <= 20 && r2.moves.length < bestMoves.length) {
       bestMoves = r2.moves;
     }
@@ -41,7 +41,7 @@ for (const id of readdirSync(I).sort()) {
 
   // 3. Try <=18 moves with whatever budget remains (the 20 search may not have run).
   if (bestMoves !== null && bestMoves.length > 18) {
-    const r3 = solve(cube, { maxLength: 18, first: false, nodes: 4000000 });
+    const r3 = solve(cube, { maxLength: 18, first: false, nodes: 12000000 });
     if (r3.moves !== null && r3.moves.length <= 18 && r3.moves.length < bestMoves.length) {
       bestMoves = r3.moves;
     }
